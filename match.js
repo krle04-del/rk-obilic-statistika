@@ -1,4 +1,4 @@
-// RK Obilic - modul utakmica v0.5
+// RK Obilic - modul utakmica v0.6 – test sinhronizacije
 let currentMatch = Database.load().draftMatch || null;
 let correctionMode = false;
 let competitionFilter = 'all';
@@ -89,10 +89,56 @@ function deleteMatch(id){if(currentMatch?.id===id){alert('Prvo zatvori izmenu ut
 function matchScore(m,half=false){const a=half?m.halfTime?.own:getMatchGoals(m);const b=half?m.halfTime?.opponent:m.opponentGoals;return a==null||b==null?'—':m.venue==='away'?b+':'+a:a+':'+b;}
 function matchTitle(m){return m.venue==='away'?escapeHTML(m.opponent)+' - Obilić':'Obilić - '+escapeHTML(m.opponent);}
 function showMatches(){const d=Database.load();const matches=d.matches.filter(m=>m.season===d.activeSeason).sort((a,b)=>b.date.localeCompare(a.date));main.innerHTML=`<div class="module-toolbar"><button class="secondary-button" onclick="showHome()">← Početna</button></div><h2>Odigrane utakmice</h2>${matches.length?'':'<div class="empty-state">Nema sačuvanih utakmica.</div>'}${matches.map(m=>`<div class="player-row"><div class="player-info"><div class="player-details">${escapeHTML(m.date)} | ${escapeHTML(m.round)}. kolo | ${escapeHTML(m.competition)}</div><div class="player-name">${matchTitle(m)}</div><div class="player-details">Poluvreme: ${matchScore(m,true)}</div></div><h2>${matchScore(m)}</h2><button class="secondary-button" data-id="${escapeHTML(m.id)}" onclick="showMatchDetails(this.dataset.id)">Detalji</button></div>`).join('')}`;}
-function showMatchDetails(id){const m=Database.load().matches.find(x=>x.id===id);if(!m)return;main.innerHTML=`<button class="secondary-button" onclick="showMatches()">← Utakmice</button><h2>${matchTitle(m)}</h2><h2>${matchScore(m)}</h2><p>Poluvreme: ${matchScore(m,true)}</p><div class="match-tools"><button class="action-button" data-id="${escapeHTML(id)}" onclick="editMatch(this.dataset.id)">Izmeni statistiku</button><button class="secondary-button match-danger" data-id="${escapeHTML(id)}" onclick="deleteMatch(this.dataset.id)">Obriši utakmicu</button></div><div class="form-panel"><div class="table-scroll"><table class="stats-table"><thead><tr><th>Br.</th><th>Igrač</th><th>G</th><th>7m</th><th>2′</th><th>CK</th><th>MVP</th></tr></thead><tbody>${m.players.map(p=>`<tr><td>${escapeHTML(p.number)}</td><td>${escapeHTML(p.firstName)} ${escapeHTML(p.lastName)}</td><td>${p.goals+p.penalties}</td><td>${p.penalties}</td><td>${p.exclusions}</td><td>${p.redCards}</td><td>${m.mvp===p.id?'🏆':''}</td></tr>`).join('')}</tbody></table></div></div>`;}
+function showMatchDetails(id){const m=Database.load().matches.find(x=>x.id===id);if(!m)return;main.innerHTML=`<button class="secondary-button" onclick="showMatches()">← Utakmice</button><h2>${matchTitle(m)}</h2><h2>${matchScore(m)}</h2><p>Poluvreme: ${matchScore(m,true)}</p><div class="match-tools"><button class="action-button" data-id="${escapeHTML(id)}" onclick="editMatch(this.dataset.id)">Izmeni statistiku</button><button class="secondary-button match-danger" data-id="${escapeHTML(id)}" onclick="deleteMatch(this.dataset.id)">Obriši utakmicu</button></div><div class="form-panel"><button class="action-button full-button" data-id="${escapeHTML(id)}" onclick="rkobSyncMatch(this.dataset.id)">Pošalji statistiku na server</button><button class="secondary-button full-button" data-id="${escapeHTML(id)}" onclick="rkobSyncMatch(this.dataset.id,true)">Proveri statistiku bez upisa</button><button class="secondary-button full-button" onclick="rkobSyncSettings()">Podešavanja sinhronizacije</button><p id="rkobSyncResult" role="status" aria-live="polite">Server: TITAN. Slanje zahteva potvrdu.</p></div><div class="form-panel"><div class="table-scroll"><table class="stats-table"><thead><tr><th>Br.</th><th>Igrač</th><th>G</th><th>7m</th><th>2′</th><th>CK</th><th>MVP</th></tr></thead><tbody>${m.players.map(p=>`<tr><td>${escapeHTML(p.number)}</td><td>${escapeHTML(p.firstName)} ${escapeHTML(p.lastName)}</td><td>${p.goals+p.penalties}</td><td>${p.penalties}</td><td>${p.exclusions}</td><td>${p.redCards}</td><td>${m.mvp===p.id?'🏆':''}</td></tr>`).join('')}</tbody></table></div></div>`;}
 function showSeasonStatistics(){const d=Database.load();const all=d.matches.filter(m=>m.season===d.activeSeason);const competitions=[...new Set(['Super B liga','Kup Srbije','Prijateljska utakmica','Ostalo',...all.map(m=>m.competition)])];const matches=all.filter(m=>competitionFilter==='all'||m.competition===competitionFilter);const totals=new Map();const empty=p=>({name:p.firstName+' '+p.lastName,appearances:0,goals:0,penalties:0,exclusions:0,redCards:0,mvp:0});seasonPlayers().forEach(p=>totals.set(p.id,empty(p)));matches.forEach(m=>m.players.forEach(p=>{if(!totals.has(p.id))totals.set(p.id,empty(p));const t=totals.get(p.id);t.appearances++;t.goals+=p.goals+p.penalties;t.penalties+=p.penalties;t.exclusions+=p.exclusions;t.redCards+=p.redCards;if(m.mvp===p.id)t.mvp++;}));const rows=[...totals.values()].sort((a,b)=>b.goals-a.goals);main.innerHTML=`<button class="secondary-button" onclick="showHome()">← Početna</button><h2>Statistika sezone</h2><p>${escapeHTML(d.activeSeason)} | Utakmice: ${matches.length}</p><div class="form-field match-filter"><label>Takmičenje</label><select onchange="competitionFilter=this.value;showSeasonStatistics()"><option value="all">Sva takmičenja</option>${competitions.map(c=>`<option value="${escapeHTML(c)}" ${competitionFilter===c?'selected':''}>${escapeHTML(c)}</option>`).join('')}</select></div><div class="form-panel"><div class="table-scroll"><table class="stats-table"><thead><tr><th>Igrač</th><th>U</th><th>G</th><th>7m</th><th>2′</th><th>CK</th><th>MVP</th><th>Prosek</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${escapeHTML(p.name)}</td><td>${p.appearances}</td><td><strong>${p.goals}</strong></td><td>${p.penalties}</td><td>${p.exclusions}</td><td>${p.redCards}</td><td>${p.mvp}</td><td>${p.appearances?(p.goals/p.appearances).toFixed(2):'0.00'}</td></tr>`).join('')}</tbody></table></div></div>`;}
 const previousOpenSection=openSection;
 openSection=function(section){if(section==='Nova utakmica')showNewMatch();else if(section==='Utakmice')showMatches();else if(section==='Statistika')showSeasonStatistics();else previousOpenSection(section);};
 const previousShowHome=showHome;
 showHome=function(){previousShowHome();const d=Database.load();const matches=d.matches.filter(m=>m.season===d.activeSeason);const cards=main.querySelectorAll('.card strong');cards[1].textContent=matches.length;cards[2].textContent=matches.reduce((s,m)=>s+getMatchGoals(m),0);if(currentMatch){const b=main.querySelector('.primary h2');if(b)b.textContent=currentMatch.editing?'Nastavi izmenu utakmice':'Nastavi utakmicu';}};
 showHome();
+
+// Sinhronizacija v0.7: isključivo TITAN, validacija i potvrđeni upis.
+const rkobSyncBase = 'https://rkobilic.fon.rs/titan/index.php?rest_route=/rkobilic/v1/';
+const rkobSyncKeyName = 'rkob_sync_titan_token_v1';
+let rkobSyncBusy = false;
+function rkobSyncSettings(){
+    const old = localStorage.getItem(rkobSyncKeyName) || '';
+    main.innerHTML = `<button class="secondary-button" onclick="showMatches()">← Utakmice</button><h2>Sinhronizacija sa serverom</h2><div class="form-panel"><p>Server: https://rkobilic.fon.rs/titan</p><label for="rkobSyncToken">Sigurnosni ključ</label><input id="rkobSyncToken" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="64 znaka"><p>Ključ ostaje na ovom uređaju, odvojeno od JSON kopije. Koristi samo na svom telefonu.</p><button class="action-button full-button" onclick="rkobSyncSave()">Sačuvaj ključ</button><button class="secondary-button full-button" onclick="rkobSyncTest()">Proveri vezu</button><button class="secondary-button full-button" onclick="rkobSyncForget()">Ukloni ključ sa telefona</button><p id="rkobSyncResult" role="status" aria-live="polite"></p></div>`;
+    document.getElementById('rkobSyncToken').value=old;
+    rkobSyncMessage(old?'Ključ je sačuvan.':'Ključ nije unet.');
+}
+function rkobSyncMessage(text){const el=document.getElementById('rkobSyncResult');if(el)el.textContent=text;}
+function rkobSyncSave(){try{const key=document.getElementById('rkobSyncToken').value.trim();if(!/^[a-f0-9]{64}$/.test(key))throw Error('Ključ mora imati 64 heksadecimalna znaka.');localStorage.setItem(rkobSyncKeyName,key);rkobSyncMessage('Ključ je sačuvan.');}catch(e){rkobSyncMessage(e.message);}}
+function rkobSyncForget(){localStorage.removeItem(rkobSyncKeyName);const el=document.getElementById('rkobSyncToken');if(el)el.value='';rkobSyncMessage('Ključ je uklonjen sa telefona.');}
+async function rkobSyncRequest(route,payload){
+    const key=localStorage.getItem(rkobSyncKeyName)||'';
+    if(!/^[a-f0-9]{64}$/.test(key))throw Error('Prvo sačuvaj sigurnosni ključ u podešavanjima.');
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);
+    try{const res=await fetch(rkobSyncBase+route,{method:'POST',headers:{'Content-Type':'application/json','X-RKOB-Token':key},body:JSON.stringify(payload),credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+    let body;try{body=await res.json();}catch(e){throw Error('Server nije vratio JSON (HTTP '+res.status+').');}
+    if(!res.ok||body.ok!==true)throw Error('HTTP '+res.status+': '+(body.message||'Provera nije uspela.'));
+    return body;}finally{clearTimeout(timeout);}
+}
+async function rkobSyncTest(){if(rkobSyncBusy)return;rkobSyncBusy=true;rkobSyncMessage('Provera veze…');try{const r=await rkobSyncRequest('test',{});if(r.authenticated!==true||r.written!==false)throw Error('Neočekivan odgovor servera.');rkobSyncMessage('Veza uspešna. Ključ prihvaćen. Nema upisa u bazu.');}catch(e){rkobSyncMessage('Greška: '+e.message);}finally{rkobSyncBusy=false;}}
+function rkobSyncPayload(d,id){const m=d.matches.find(x=>x.id===id);if(!m||m.finished!==true)throw Error('Izaberi završenu utakmicu.');const ids=new Set(m.players.map(p=>p.id));const players=d.players.filter(p=>p.season===m.season&&ids.has(p.id));if(players.length!==ids.size)throw Error('Nedostaje igrač u lokalnoj bazi.');return {version:1,activeSeason:m.season,seasons:[m.season],players:players.map(p=>{const q={id:p.id,season:p.season,firstName:p.firstName,lastName:p.lastName,number:p.number,position:p.position,active:p.active};if(Number.isInteger(p.birthYear))q.birthYear=p.birthYear;return q;}),matches:[matchClone(m)]};}
+async function rkobSyncMatch(id,dryRun=false){
+    if(rkobSyncBusy)return;
+    rkobSyncBusy=true;
+    rkobSyncMessage('Slanje na proveru…');
+    try{
+        const payload=rkobSyncPayload(Database.load(),id);
+        const r=await rkobSyncRequest('match',payload);
+        if(r.validated!==true||r.written!==false)throw Error('Neočekivan odgovor servera pri validaciji.');
+        const t=r.totals||{};
+        const summary='Utakmice: '+t['Utakmice']+' | Nastupi: '+t['Nastupi']+' | Golovi: '+t['Golovi']+' | Primljeni: '+t['Primljeni golovi']+' | Sedmerci: '+t['Sedmerci']+' | Isključenja: '+t['Isključenja']+' | MVP: '+t['MVP'];
+        const warnings=r.warnings?.length?' | '+r.warnings.join(' '):'';
+        rkobSyncMessage('Validacija uspešna. Bez upisa u bazu. '+summary+warnings);
+        if(dryRun)return;
+        if(!confirm('Potvrdi upis na TITAN: '+matchTitle(payload.matches[0])+' '+matchScore(payload.matches[0])+'\n'+summary+warnings+'\nPostojeća statistika ove utakmice biće ažurirana.'))return;
+        rkobSyncMessage('Upis na TITAN…');
+        let result;
+        try{result=await rkobSyncRequest('commit',payload);}catch(e){throw Error('Upis nije potvrđen. Proveri stanje baze pre ponovnog slanja. '+e.message);}
+        if(result.validated!==true||result.written!==true)throw Error('Upis nije potvrđen. Proveri bazu.');
+        rkobSyncMessage('Upis uspešan. Nove utakmice: '+result.new+' | Ažurirane: '+result.updated+' | '+summary);
+    }catch(e){rkobSyncMessage('Greška: '+e.message);}finally{rkobSyncBusy=false;}
+}
